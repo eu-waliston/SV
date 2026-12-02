@@ -1,0 +1,4 @@
+GET     /health                            controllers.CartController.health
+POST    /cart/:userId/items/:itemId        controllers.CartController.addItem(userId: String, itemId: String, price: BigDecimal)
+GET     /cart/:userId                      controllers.CartController.getCart(userId: String)
+DELETE  /cart/:userId/items/:itemId        controllers.CartController.removeItem(userId: String, itemId: String)

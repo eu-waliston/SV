@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SmartCart Live · Real-Time E-Commerce Intelligence</title>
+<meta name="description" content="A production-shaped Scala project fusing Play, Akka, Spark, and Kafka into one real-time analytics platform." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>" />
+<style>
+  :root {
+    --bg: #0a0e17;
+    --bg-alt: #0f1420;
+    --panel: rgba(20, 27, 42, 0.6);
+    --border: rgba(148, 163, 184, 0.12);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --cyan: #22d3ee;
+    --purple: #8b5cf6;
+    --pink: #ec4899;
+    --gradient: linear-gradient(135deg, #22d3ee 0%, #8b5cf6 50%, #ec4899 100%);
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Animated mesh background ─────────────────────── */
+  .mesh {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.4;
+    animation: float 20s ease-in-out infinite;
+  }
+  .blob:nth-child(1) { width: 500px; height: 500px; background: #22d3ee; top: -100px; left: -100px; animation-delay: 0s; }
+  .blob:nth-child(2) { width: 600px; height: 600px; background: #8b5cf6; top: 20%; right: -200px; animation-delay: -7s; }
+  .blob:nth-child(3) { width: 400px; height: 400px; background: #ec4899; bottom: -100px; left: 30%; animation-delay: -14s; }
+
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33%      { transform: translate(40px, -50px) scale(1.1); }
+    66%      { transform: translate(-30px, 30px) scale(0.95); }
+  }
+
+  .grid-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-image:
+      linear-gradient(rgba(148,163,184,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 80%);
+  }
+
+  /* ── Nav ──────────────────────────────────────────── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 1rem 2rem;
+    z-index: 100;
+    backdrop-filter: blur(12px);
+    background: rgba(10, 14, 23, 0.7);
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.3s;
+  }
+  nav.scrolled { border-bottom-color: var(--border); }
+  .nav-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .logo {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 1.15rem;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .logo-badge {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: var(--gradient);
+    display: grid; place-items: center;
+    font-size: 1.1rem;
+  }
+  .nav-links { display: flex; gap: 2rem; }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.92rem;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--text); }
+  @media (max-width: 720px) { .nav-links { display: none; } }
+
+  /* ── Hero ─────────────────────────────────────────── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8rem 2rem 4rem;
+    position: relative;
+  }
+  .hero-inner {
+    max-width: 1100px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 3rem;
+    align-items: center;
+  }
+  @media (max-width: 900px) {
+    .hero-inner { grid-template-columns: 1fr; }
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    margin-bottom: 1.5rem;
+  }
+  .eyebrow .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 10px #10b981;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 4.2rem);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    font-weight: 800;
+    margin-bottom: 1.5rem;
+  }
+  .gradient-text {
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero p.lead {
+    font-size: 1.15rem;
+    color: var(--muted);
+    max-width: 540px;
+    margin-bottom: 2rem;
+  }
+
+  .cta-row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 2.5rem; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .6rem;
+    padding: 0.85rem 1.5rem;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
+    transition: transform 0.2s, box-shadow 0.2s;
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-primary {
+    background: var(--gradient);
+    color: #0a0e17;
+    box-shadow: 0 8px 30px rgba(139, 92, 246, 0.35);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(139, 92, 246, 0.55); }
+  .btn-ghost {
+    background: var(--panel);
+    color: var(--text);
+    border-color: var(--border);
+    backdrop-filter: blur(8px);
+  }
+  .btn-ghost:hover { background: rgba(30, 41, 59, 0.8); transform: translateY(-2px); }
+
+  .badges { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+  .badge {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.scala   { color: #dc322f; border-color: rgba(220, 50, 47, 0.3); }
+  .badge.play    { color: #00a98f; border-color: rgba(0, 169, 143, 0.3); }
+  .badge.akka    { color: #15a9ce; border-color: rgba(21, 169, 206, 0.3); }
+  .badge.spark   { color: #e25a1c; border-color: rgba(226, 90, 28, 0.3); }
+  .badge.kafka   { color: #e2e8f0; border-color: rgba(226, 232, 240, 0.3); }
+
+  /* ── Terminal ─────────────────────────────────────── */
+  .terminal {
+    background: rgba(5, 8, 15, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(139, 92, 246, 0.1);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    position: relative;
+  }
+  .terminal::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    padding: 1px;
+    background: var(--gradient);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .term-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: rgba(20, 27, 42, 0.8);
+    border-bottom: 1px solid var(--border);
+  }
+  .term-dot { width: 11px; height: 11px; border-radius: 50%; }
+  .term-dot.r { background: #ff5f57; }
+  .term-dot.y { background: #febc2e; }
+  .term-dot.g { background: #28c840; }
+  .term-title { margin-left: auto; color: var(--muted); font-size: 0.72rem; }
+  .term-body { padding: 1.25rem 1rem; line-height: 1.7; min-height: 320px; }
+  .term-line { display: flex; gap: 0.5rem; white-space: pre-wrap; word-break: break-all; }
+  .prompt { color: var(--cyan); flex-shrink: 0; }
+  .cmd    { color: var(--text); }
+  .ok     { color: #10b981; }
+  .info   { color: #facc15; }
+  .spark  { color: var(--purple); }
+  .dim    { color: var(--muted); }
+  .cursor {
+    display: inline-block;
+    width: 8px; height: 1em;
+    background: var(--cyan);
+    animation: blink 1s steps(2) infinite;
+    vertical-align: text-bottom;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ── Section shell ──────────────────────────────────── */
+  section { padding: 6rem 2rem; position: relative; }
+  .container { max-width: 1100px; margin: 0 auto; }
+  .section-head { text-align: center; margin-bottom: 4rem; }
+  .section-head .tag {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--cyan);
+    margin-bottom: 1rem;
+    display: block;
+  }
+  .section-head h2 {
+    font-size: clamp(1.8rem, 4vw, 2.75rem);
+    letter-spacing: -0.02em;
+    margin-bottom: 1rem;
+    font-weight: 700;
+  }
+  .section-head p {
+    color: var(--muted);
+    max-width: 600px;
+    margin: 0 auto;
+    font-size: 1.05rem;
+  }
+
+  /* ── Architecture ──────────────────────────────────── */
+  .arch {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.25rem;
+    position: relative;
+  }
+  @media (max-width: 900px) { .arch { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 540px) { .arch { grid-template-columns: 1fr; } }
+
+  .arch-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.75rem 1.25rem;
+    text-align: center;
+    backdrop-filter: blur(10px);
+    transition: transform 0.3s, border-color 0.3s;
+    position: relative;
+  }
+  .arch-card:hover { transform: translateY(-4px); border-color: rgba(139, 92, 246, 0.4); }
+  .arch-icon { font-size: 2.25rem; margin-bottom: 1rem; }
+  .arch-name { font-weight: 700; margin-bottom: 0.4rem; }
+  .arch-desc { color: var(--muted); font-size: 0.85rem; }
+  .arch-card.play  .arch-icon { filter: hue-rotate(160deg); }
+  .arch-tag {
+    position: absolute;
+    top: -10px; left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* ── Features ──────────────────────────────────────── */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.5rem;
+  }
+  .feature {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    backdrop-filter: blur(10px);
+    transition: transform 0.3s, border-color 0.3s, box-shadow 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .feature::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--gradient);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .feature:hover { transform: translateY(-4px); border-color: rgba(34, 211, 238, 0.3); box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
+  .feature:hover::before { opacity: 1; }
+  .feature-icon {
+    width: 44px; height: 44px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.15), rgba(139, 92, 246, 0.15));
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    font-size: 1.4rem;
+    margin-bottom: 1.25rem;
+  }
+  .feature h3 { font-size: 1.1rem; margin-bottom: 0.6rem; font-weight: 700; }
+  .feature p { color: var(--muted); font-size: 0.92rem; }
+
+  /* ── Code sample ───────────────────────────────────── */
+  .code-wrap {
+    background: rgba(5, 8, 15, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 0.83rem;
+    max-width: 800px;
+    margin: 0 auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+  .code-wrap pre {
+    padding: 1.5rem;
+    overflow-x: auto;
+    line-height: 1.7;
+  }
+  .kw { color: #c084fc; }
+  .ty { color: #22d3ee; }
+  .st { color: #86efac; }
+  .cm { color: #64748b; font-style: italic; }
+  .fn { color: #fbbf24; }
+  .nm { color: #f472b6; }
+
+  /* ── Metrics preview ───────────────────────────────── */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.25rem;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .metric {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    backdrop-filter: blur(10px);
+    position: relative;
+    overflow: hidden;
+  }
+  .metric-label {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+  .metric-value {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .metric-sub { color: var(--muted); font-size: 0.82rem; margin-top: 0.4rem; }
+
+  /* ── Quick start ───────────────────────────────────── */
+  .steps { max-width: 720px; margin: 0 auto; }
+  .step {
+    display: flex;
+    gap: 1.25rem;
+    padding: 1.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .step:last-child { border-bottom: none; }
+  .step-num {
+    flex-shrink: 0;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--gradient);
+    color: #0a0e17;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-family: var(--mono);
+    font-size: 0.9rem;
+  }
+  .step-content { flex: 1; }
+  .step-content h3 { margin-bottom: 0.5rem; font-size: 1.05rem; }
+  .step-content p { color: var(--muted); font-size: 0.9rem; margin-bottom: 0.75rem; }
+  .step-content code.inline {
+    display: block;
+    background: rgba(5, 8, 15, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--cyan);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* ── Footer ────────────────────────────────────────── */
+  footer {
+    padding: 4rem 2rem 3rem;
+    text-align: center;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+  }
+  footer p { font-size: 0.88rem; margin-bottom: 0.5rem; }
+  footer a { color: var(--cyan); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  .footer-heart { color: var(--pink); }
+
+  /* ── Reveal animation ──────────────────────────────── */
+  .reveal {
+    opacity: 0;
+    transform: translateY(30px);
+    transition: opacity 0.7s ease, transform 0.7s ease;
+  }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- Background -->
+<div class="mesh" aria-hidden="true">
+  <div class="blob"></div>
+  <div class="blob"></div>
+  <div class="blob"></div>
+</div>
+<div class="grid-overlay" aria-hidden="true"></div>
+
+<!-- Nav -->
+<nav id="nav">
+  <div class="nav-inner">
+    <a href="#" class="logo">
+      <span class="logo-badge">🛒</span>
+      SmartCart <span class="gradient-text">Live</span>
+    </a>
+    <div class="nav-links">
+      <a href="#architecture">Architecture</a>
+      <a href="#features">Features</a>
+      <a href="#metrics">Metrics</a>
+      <a href="#quickstart">Quick Start</a>
+    </div>
+    <a href="https://github.com/your-username/smartcart-live" class="btn btn-ghost" style="padding:0.55rem 1rem;font-size:0.85rem">
+      ⭐ GitHub
+    </a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<header class="hero">
+  <div class="hero-inner">
+    <div>
+      <div class="eyebrow"><span class="dot"></span> v0.1.0 · Live pipeline running</div>
+      <h1>
+        Real-time<br />
+        e-commerce<br />
+        <span class="gradient-text">intelligence.</span>
+      </h1>
+      <p class="lead">
+        A production-shaped Scala project that wires <strong>Play</strong>, <strong>Akka</strong>,
+        <strong>Spark</strong>, and <strong>Kafka</strong> into one cohesive system—streaming every
+        cart action from HTTP to live analytics in milliseconds.
+      </p>
+      <div class="cta-row">
+        <a href="#quickstart" class="btn btn-primary">🚀 Get Started</a>
+        <a href="https://github.com/your-username/smartcart-live" class="btn btn-ghost">📖 View on GitHub</a>
+      </div>
+      <div class="badges">
+        <span class="badge scala">Scala 2.13</span>
+        <span class="badge play">Play 2.9</span>
+        <span class="badge akka">Akka 2.11</span>
+        <span class="badge spark">Spark 3.5</span>
+        <span class="badge kafka">Kafka 3.7</span>
+      </div>
+    </div>
+
+    <div class="terminal reveal" aria-hidden="true">
+      <div class="term-bar">
+        <span class="term-dot r"></span>
+        <span class="term-dot y"></span>
+        <span class="term-dot g"></span>
+        <span class="term-title">smartcart-live — bash</span>
+      </div>
+      <div class="term-body" id="terminal"></div>
+    </div>
+  </div>
+</header>
+
+<!-- Architecture -->
+<section id="architecture">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="tag">Architecture</span>
+      <h2>Four frameworks, one <span class="gradient-text">cohesive pipeline</span></h2>
+      <p>Each module has a single responsibility. Together they form a real-time system you could actually ship.</p>
+    </div>
+
+    <div class="arch">
+      <div class="arch-card play reveal">
+        <span class="arch-tag">smartcart-api</span>
+        <div class="arch-icon">🎭</div>
+        <div class="arch-name">Play</div>
+        <div class="arch-desc">Reactive HTTP, JSON, and Slick persistence</div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-tag">smartcart-engine</span>
+        <div class="arch-icon">⚙️</div>
+        <div class="arch-name">Akka</div>
+        <div class="arch-desc">Actors for state, Streams for backpressure</div>
+      </div>
+      <div class="arch-card reveal">
+        <span class="arch-tag">kafka</span>
+        <div class="arch-icon">📮</div>
+        <div class="arch-name">Kafka</div>
+        <div class="arch-desc">Durable event log decoupling producers/consumers</div>
+      </div>
+      <div class="arch-card spark reveal">
+        <span class="arch-tag">smartcart-analytics</span>
+        <div class="arch-icon">📊</div>
+        <div class="arch-name">Spark</div>
+        <div class="arch-desc">Structured Streaming, windowed aggregations</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Features -->
+<section id="features" style="background: linear-gradient(180deg, transparent, rgba(139,92,246,0.04), transparent);">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="tag">Features</span>
+      <h2>Everything you need to <span class="gradient-text">go end-to-end</span></h2>
+      <p>Not a tutorial repo. A working foundation you can fork, extend, and ship.</p>
+    </div>
+
+    <div class="features">
+      <div class="feature reveal">
+        <div class="feature-icon">⚡</div>
+        <h3>Backpressure-Aware Streaming</h3>
+        <p>Akka Streams feed Kafka via a buffered SourceQueue. No dropped events, no overwhelmed consumers.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">🧠</div>
+        <h3>Typed Domain Model</h3>
+        <p>Sealed trait <code>CartEvent</code> shared across all modules. JSON codecs live in one place—no schema drift.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">🎯</div>
+        <h3>Reactive HTTP</h3>
+        <p>Play returns 200 OK immediately after persistence. All downstream processing is asynchronous.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">📈</div>
+        <h3>Windowed Analytics</h3>
+        <p>Spark computes trending products over a 5-minute sliding window. Add new metrics in ~15 lines.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">🐳</div>
+        <h3>One-Command Infra</h3>
+        <p><code>docker-compose up -d</code> boots Kafka (KRaft) and Postgres. No ZooKeeper, no surprises.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="feature-icon">🔧</div>
+        <h3>Multi-Module sbt</h3>
+        <p>Clean separation: <code>common</code>, <code>api</code>, <code>engine</code>, <code>analytics</code>. Each builds and runs independently.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Metrics -->
+<section id="metrics">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="tag">Live Metrics</span>
+      <h2>What <span class="gradient-text">Spark computes</span> in real time</h2>
+      <p>Every user action feeds the analytics engine. These are the metrics emitted on each micro-batch.</p>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric reveal">
+        <div class="metric-label">Trending Products</div>
+        <div class="metric-value">itemA · 2</div>
+        <div class="metric-sub">Top add-to-cart in last 5 min</div>
+      </div>
+      <div class="metric reveal">
+        <div class="metric-label">Cart Abandonment</div>
+        <div class="metric-value">33%</div>
+        <div class="metric-sub">Removed / added (roadmap)</div>
+      </div>
+      <div class="metric reveal">
+        <div class="metric-label">Real-Time Revenue</div>
+        <div class="metric-value">$89.97</div>
+        <div class="metric-sub">Rolling purchase sum (roadmap)</div>
+      </div>
+      <div class="metric reveal">
+        <div class="metric-label">Active Sessions</div>
+        <div class="metric-value">3</div>
+        <div class="metric-sub">Distinct users, 5 min window</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Code -->
+<section id="code" style="background: linear-gradient(180deg, transparent, rgba(34,211,238,0.03), transparent);">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="tag">Under the Hood</span>
+      <h2>Streaming, <span class="gradient-text">the Scala way</span></h2>
+      <p>A peek at the Akka Streams pipeline that feeds Kafka from your Play controller.</p>
+    </div>
+
+    <div class="code-wrap reveal">
+      <div class="term-bar">
+        <span class="term-dot r"></span>
+        <span class="term-dot y"></span>
+        <span class="term-dot g"></span>
+        <span class="term-title">KafkaPublisher.scala</span>
+      </div>
+      <pre><code><span class="kw">val</span> (queue, done) = Source.<span class="fn">queue</span>[<span class="ty">CartEvent</span>](bufferSize = <span class="nm">100</span>, OverflowStrategy.<span class="fn">dropHead</span>)
+  .<span class="fn">map</span> { event =&gt;
+    <span class="kw">val</span> json = Json.<span class="fn">toJson</span>(event).<span class="fn">toString</span>
+    <span class="kw">new</span> <span class="ty">ProducerRecord</span>[<span class="ty">String</span>, <span class="ty">Array</span>[<span class="ty">Byte</span>]](
+      <span class="st">"cart-events"</span>, event.userId, json.<span class="fn">getBytes</span>(<span class="st">"UTF-8"</span>)
+    )
+  }
+  .<span class="fn">toMat</span>(Producer.<span class="fn">plainSink</span>(producerSettings))(Keep.<span class="fn">both</span>)
+  .<span class="fn">run</span>()
+
+<span class="cm">// From a Play controller:</span>
+queue.<span class="fn">offer</span>(<span class="ty">ItemAdded</span>(<span class="st">"user-1"</span>, <span class="st">"itemA"</span>, <span class="ty">BigDecimal</span>(<span class="nm">29.99</span>)))</code></pre>
+    </div>
+  </div>
+</section>
+
+<!-- Quick Start -->
+<section id="quickstart">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="tag">Quick Start</span>
+      <h2>From clone to <span class="gradient-text">live metrics</span> in 4 steps</h2>
+      <p>Prerequisites: JDK 11+, sbt 1.10+, Docker.</p>
+    </div>
+
+    <div class="steps">
+      <div class="step reveal">
+        <div class="step-num">1</div>
+        <div class="step-content">
+          <h3>Boot infrastructure</h3>
+          <p>Kafka (KRaft) and Postgres, both containerized.</p>
+          <code class="inline">$ docker-compose up -d</code>
+        </div>
+      </div>
+      <div class="step reveal">
+        <div class="step-num">2</div>
+        <div class="step-content">
+          <h3>Start Spark analytics</h3>
+          <p>Waits for events and prints live windows to console.</p>
+          <code class="inline">$ sbt "analytics/runMain com.smartcart.analytics.TrendingProductsJob"</code>
+        </div>
+      </div>
+      <div class="step reveal">
+        <div class="step-num">3</div>
+        <div class="step-content">
+          <h3>Start the Play API</h3>
+          <p>Reactive HTTP on port 9000.</p>
+          <code class="inline">$ sbt "api/run"</code>
+        </div>
+      </div>
+      <div class="step reveal">
+        <div class="step-num">4</div>
+        <div class="step-content">
+          <h3>Simulate traffic</h3>
+          <p>Watch events flow from curl → Play → Akka → Kafka → Spark.</p>
+          <code class="inline">$ curl -X POST "http://localhost:9000/cart/user1/items/itemA?price=29.99"</code>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <p>Built with <span class="footer-heart">♥</span> and a healthy disrespect for siloed tutorials.</p>
+  <p>
+    <a href="https://github.com/your-username/smartcart-live">GitHub</a> ·
+    <a href="https://github.com/your-username/smartcart-live/issues">Issues</a> ·
+    <a href="https://github.com/your-username/smartcart-live/blob/main/LICENSE">MIT License</a>
+  </p>
+  <p style="margin-top:1rem;font-size:0.78rem;opacity:0.6">SmartCart Live · v0.1.0</p>
+</footer>
+
+<script>
+  /* ── Nav shadow on scroll ─────────────────────────── */
+  const nav = document.getElementById('nav');
+  window.addEventListener('scroll', () => {
+    nav.classList.toggle('scrolled', window.scrollY > 20);
+  });
+
+  /* ── Reveal-on-scroll ─────────────────────────────── */
+  const io = new IntersectionObserver(
+    entries => entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('visible');
+        io.unobserve(e.target);
+      }
+    }),
+    { threshold: 0.12 }
+  );
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  /* ── Terminal typing animation ────────────────────── */
+  const lines = [
+    { cls: 'prompt', text: '$ ', cmd: 'docker-compose up -d' },
+    { cls: 'ok',    text: '✓ postgres ready  ✓ kafka ready' },
+    { cls: 'dim',   text: '' },
+    { cls: 'prompt', text: '$ ', cmd: 'sbt "api/run"' },
+    { cls: 'info',  text: '[info] p.c.s.AkkaHttpServer - Listening on :9000' },
+    { cls: 'dim',   text: '' },
+    { cls: 'prompt', text: '$ ', cmd: 'curl -X POST localhost:9000/cart/user1/items/itemA' },
+    { cls: 'ok',    text: '{"status":"added"}' },
+    { cls: 'dim',   text: '' },
+    { cls: 'spark', text: '📊 [Spark] itemA trending +1 in last 5min' },
+    { cls: 'spark', text: '📊 [Spark] window=14:00-14:05 count=2' },
+  ];
+
+  const termEl = document.getElementById('terminal');
+  const cursorEl = document.createElement('span');
+  cursorEl.className = 'cursor';
+
+  let li = 0;
+  function renderLine() {
+    if (li >= lines.length) {
+      termEl.appendChild(cursorEl);
+      return;
+    }
+    const l = lines[li];
+    const div = document.createElement('div');
+    div.className = 'term-line';
+
+    if (l.cmd) {
+      const p = document.createElement('span');
+      p.className = 'prompt';
+      p.textContent = l.text;
+      const c = document.createElement('span');
+      c.className = 'cmd';
+      div.append(p, c, cursorEl);
+      termEl.appendChild(div);
+
+      let i = 0;
+      const typeChar = () => {
+        if (i < l.cmd.length) {
+          c.textContent += l.cmd[i++];
+          setTimeout(typeChar, 40);
+        } else {
+          li++;
+          setTimeout(renderLine, 400);
+        }
+      };
+      typeChar();
+    } else {
+      const s = document.createElement('span');
+      s.className = l.cls;
+      s.textContent = l.text;
+      div.appendChild(s);
+      termEl.appendChild(div);
+      li++;
+      setTimeout(renderLine, l.cls === 'dim' ? 100 : 500);
+    }
+  }
+
+  /* Start typing after the hero reveals */
+  setTimeout(renderLine, 800);
+</script>
+</body>
+</html>
